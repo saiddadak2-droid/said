@@ -1,0 +1,47 @@
+name: Windows RDP Tailscale
+
+on:
+  workflow_dispatch:
+    inputs:
+      password:
+        description: 'أدخل كلمة سر الويندوز (أرقام وحروف)'
+        required: true
+        default: 'Atay@Bna3na3#2026'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+    - name: Install Tailscale
+      run: |
+        invoke-webrequest -uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" -outfile "tailscale.exe"
+        start-process -filepath "tailscale.exe" -argumentlist "/quiet" -wait
+        
+    - name: Connect to Tailscale
+      run: |
+        & "c:\program files\tailscale\tailscale.exe" up --authkey ${{ secrets.TS_KEY }}
+        echo "Authentication successful!"
+
+    - name: Configuring Remote Desktop
+      run: |
+        echo "Setting up user credentials..."
+        net user runneradmin "${{ github.event.inputs.password }}"
+        echo "Configuring registry and firewall..."
+        set-itemproperty -path 'hklm:\system\currentcontrolset\control\terminal server' -name "fdenableokrop" -value 0
+        enable-netfirewallrule -displaygroup "remote desktop"
+        set-itemproperty -path 'hklm:\system\currentcontrolset\control\terminal server\winstations\rdp-tcp' -name "userauthentication" -value 1
+        echo "RDP protocol enabled!"
+
+    - name: Maintaining Connection
+      run: |
+        echo "===================================="
+        echo "Server is live!"
+        echo "Username: runneradmin"
+        echo "Password: ${{ github.event.inputs.password }}"
+        echo "Internal IP address:"
+        & "c:\program files\tailscale\tailscale.exe" ip -4
+        echo "===================================="
+        while ($true) {
+          echo "Keep-alive: $(get-date)"
+          start-sleep -seconds 300
+        }
